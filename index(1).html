@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>粒子宇宙 · PARTICLE UNIVERSE</title>
+<style>
+  :root{--bg:#050208;--purple:#a855f7;--pink:#f0abfc;--text:#e9d5ff;--muted:#9b7bb8}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
+  #app{position:fixed;inset:0;background:#050208}
+  canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .brand{position:absolute;top:18px;left:20px;z-index:10;display:flex;align-items:center;gap:10px;
+    font-size:15px;letter-spacing:2px;pointer-events:none}
+  .brand .star{font-size:20px;color:var(--pink);text-shadow:0 0 12px var(--purple)}
+  .brand small{color:var(--muted);font-size:11px;letter-spacing:1.5px}
+  #pip{position:absolute;top:18px;right:18px;width:200px;height:200px;z-index:20;border-radius:14px;overflow:hidden;
+    border:1px solid rgba(168,85,247,.45);background:#000}
+  #pip video,#pip canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #pip video{transform:scaleX(-1)}
+  #pip.hidden{display:none}
+  .pip-tag{position:absolute;left:8px;bottom:6px;z-index:3;font-size:10px;color:#c4b5fd;background:rgba(5,2,8,.55);
+    padding:2px 6px;border-radius:6px}
+  #panel{position:absolute;left:20px;top:50%;transform:translateY(-50%);width:min(300px,68vw);z-index:15;padding:16px;
+    border-radius:16px;background:linear-gradient(160deg,rgba(28,10,48,.72),rgba(10,4,20,.58));
+    border:1px solid rgba(168,85,247,.28);backdrop-filter:blur(8px);box-shadow:0 12px 40px rgba(0,0,0,.45)}
+  #panel h2{margin:0 0 8px;font-size:17px;font-weight:600;color:#f5e9ff}
+  #panel .tagline{font-size:12px;color:#d8b4fe;margin-bottom:10px}
+  #panel .slogan{font-size:19px;font-weight:700;letter-spacing:1px;
+    background:linear-gradient(90deg,#f0abfc,#a855f7);-webkit-background-clip:text;background-clip:text;color:transparent;
+    margin:6px 0 10px}
+  #panel p{font-size:12px;line-height:1.7;color:#cdb6e6;margin:5px 0}
+  #panel .stats{display:flex;gap:12px;margin-top:10px;padding-top:8px;border-top:1px dashed rgba(168,85,247,.3);
+    font-size:11.5px;color:#b794d4}
+  #panel .stats b{color:#f0abfc;font-variant-numeric:tabular-nums}
+  .hotspot{position:absolute;z-index:18;width:32px;height:32px;border-radius:50%;border:1.5px solid rgba(240,171,252,.8);
+    background:rgba(168,85,247,.18);color:#fdf4ff;font-size:12px;font-weight:700;align-items:center;justify-content:center;
+    cursor:pointer;transform:translate(-50%,-50%);box-shadow:0 0 16px rgba(168,85,247,.55);display:none}
+  .hotspot.show{display:flex}
+  #card{position:absolute;left:50%;bottom:86px;transform:translateX(-50%) translateY(20px);z-index:30;width:min(360px,86vw);
+    padding:14px 16px;border-radius:14px;background:rgba(16,6,28,.9);border:1px solid rgba(168,85,247,.45);
+    box-shadow:0 0 28px rgba(168,85,247,.3);opacity:0;pointer-events:none;transition:.3s}
+  #card.show{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+  #card h3{margin:0 0 6px;font-size:14px;color:#f0abfc}
+  #card p{margin:0;font-size:12.5px;line-height:1.7;color:#d8c4ee}
+  #card .close{position:absolute;top:8px;right:12px;color:#9b7bb8;font-size:16px;cursor:pointer}
+  #status{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:16;font-size:12px;color:#c4b5fd;
+    padding:7px 15px;border-radius:999px;background:rgba(20,8,35,.65);border:1px solid rgba(168,85,247,.28);white-space:nowrap}
+  #resetBtn{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);z-index:25;display:none;cursor:pointer;
+    padding:9px 20px;border-radius:999px;border:none;background:linear-gradient(90deg,#a855f7,#f0abfc);
+    color:#1a0528;font-weight:700;font-size:13px}
+  #resetBtn.show{display:block}
+  #guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:22;text-align:center;pointer-events:none;transition:opacity .5s}
+  #guide.hide{opacity:0}
+  #guide .icons{display:flex;gap:24px;justify-content:center;margin-bottom:12px;font-size:28px}
+  #guide .tip{font-size:12.5px;color:#c4b5fd;letter-spacing:1px}
+  @media (max-width:640px){#pip{width:130px;height:130px;top:12px;right:12px}#panel{left:12px;width:min(240px,64vw);padding:12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div class="brand"><span class="star">✳</span><span>粒子宇宙<br><small>PARTICLE UNIVERSE</small></span></div>
+  <div id="pip" class="hidden">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="landmarkCanvas" width="200" height="200"></canvas>
+    <div class="pip-tag">手部识别</div>
+  </div>
+  <div id="panel">
+    <h2 id="panelTitle">木星 · 星环</h2>
+    <div class="tagline" id="panelTag">立体条纹木星 + 倾斜星环</div>
+    <div class="slogan">万物，随手而生</div>
+    <div id="panelBody"></div>
+    <div class="stats">
+      <span>粒子 <b id="statParticles">60000</b></span>
+      <span>FPS <b id="statFps">60</b></span>
+      <span>状态 <b id="statMode">握拳</b></span>
+    </div>
+  </div>
+  <div class="hotspot" id="hsA" data-key="A">A</div>
+  <div class="hotspot" id="hsB" data-key="B">B</div>
+  <div class="hotspot" id="hsC" data-key="C">C</div>
+  <div class="hotspot" id="hsD" data-key="D">D</div>
+  <div id="card"><span class="close" id="cardClose">×</span><h3 id="cardTitle"></h3><p id="cardText"></p></div>
+  <div id="guide">
+    <div class="icons"><span>✊</span><span>🖐️</span><span>☝️</span></div>
+    <div class="tip">握拳聚合 · 张开散逸扭动 · 单指转动 · OK换色<br>请正对摄像头开始体验</div>
+  </div>
+  <div id="status">正在初始化粒子宇宙…</div>
+  <button id="resetBtn">重新体验</button>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const PARTICLE_COUNT = 60000;
+const BG = 0x050208;
+const COLOR_SETS = [
+  { outer: 0x5b21b6, main: 0xa855f7, pink: 0xf0abfc, white: 0xffffff },
+  { outer: 0x0e7490, main: 0x22d3ee, pink: 0xa5f3fc, white: 0xffffff },
+  { outer: 0xb45309, main: 0xf59e0b, pink: 0xfde68a, white: 0xffffff },
+  { outer: 0xbe185d, main: 0xf472b6, pink: 0xfbcfe8, white: 0xffffff }
+];
+let colorIndex = 0;
+
+const statusEl = document.getElementById('status');
+const guideEl = document.getElementById('guide');
+const pipEl = document.getElementById('pip');
+const videoEl = document.getElementById('video');
+const lmCanvas = document.getElementById('landmarkCanvas');
+const lctx = lmCanvas.getContext('2d');
+const resetBtn = document.getElementById('resetBtn');
+const cardEl = document.getElementById('card');
+const cardTitle = document.getElementById('cardTitle');
+const cardText = document.getElementById('cardText');
+const statFps = document.getElementById('statFps');
+document.getElementById('statParticles').textContent = PARTICLE_COUNT;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0, 9.5);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(BG, 1);
+
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(PARTICLE_COUNT * 3);
+const colors = new Float32Array(PARTICLE_COUNT * 3);
+const ringTargets = new Float32Array(PARTICLE_COUNT * 3);
+const dustTargets = new Float32Array(PARTICLE_COUNT * 3);
+const rand = (a, b) => a + Math.random() * (b - a);
+const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) / 2;
+
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const i3 = i * 3;
+  const kind = Math.random();
+
+  if (kind < 0.62) {
+    // 立体木星球体：略扁的球，带纬向条纹分布
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const R = 1.02;
+    const x = R * Math.sin(phi) * Math.cos(theta);
+    const y = R * Math.cos(phi) * 0.88;
+    const z = R * Math.sin(phi) * Math.sin(theta);
+    ringTargets[i3] = x;
+    ringTargets[i3 + 1] = y;
+    ringTargets[i3 + 2] = z;
+
+  } else if (kind < 0.86) {
+    // 外围倾斜星环：绕木星的细环
+    const angle = Math.random() * Math.PI * 2;
+    const r = 1.62 + gauss() * 0.16;
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    const y = gauss() * 0.10;
+    ringTargets[i3] = x;
+    ringTargets[i3 + 1] = y;
+    ringTargets[i3 + 2] = z;
+
+  } else {
+    // 外缘散落星尘
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const radius = rand(1.8, 2.6);
+    ringTargets[i3] = radius * Math.sin(phi) * Math.cos(theta);
+    ringTargets[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta) * 0.85;
+    ringTargets[i3 + 2] = radius * Math.cos(phi) * 0.9;
+  }
+
+  // 张开态：铺满全屏，随意散开
+  dustTargets[i3] = rand(-9.5, 9.5);
+  dustTargets[i3 + 1] = rand(-6.0, 6.0);
+  dustTargets[i3 + 2] = rand(-7.0, 3.0);
+
+  positions[i3] = ringTargets[i3];
+  positions[i3 + 1] = ringTargets[i3 + 1];
+  positions[i3 + 2] = ringTargets[i3 + 2];
+}
+
+function applyColors() {
+  const set = COLOR_SETS[colorIndex];
+  const cOuter = new THREE.Color(set.outer);
+  const cMain = new THREE.Color(set.main);
+  const cPink = new THREE.Color(set.pink);
+  const cWhite = new THREE.Color(set.white);
+  const colorArr = geometry.attributes.color.array;
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const i3 = i * 3;
+    const x = ringTargets[i3], y = ringTargets[i3 + 1], z = ringTargets[i3 + 2];
+    const r = Math.hypot(x, y, z);
+
+    let c;
+    // 木星条纹：按 y 纬度产生明暗带
+    if (r < 1.28) {
+      const lat = Math.abs(y) / 0.90;
+      const stripe = 0.5 + 0.5 * Math.sin(lat * 18.0);
+      if (lat < 0.18) c = cWhite.clone().lerp(cPink, stripe * 0.6);
+      else if (lat < 0.55) c = cPink.clone().lerp(cMain, stripe);
+      else c = cMain.clone().lerp(cOuter, 0.4 + stripe * 0.5);
+    } else if (r < 1.95) {
+      c = cPink.clone().lerp(cMain, Math.min(1, (r - 1.3) / 0.8));
+    } else {
+      c = cMain.clone().lerp(cOuter, Math.min(1, (r - 1.95) / 1.5));
+    }
+    colorArr[i3] = c.r; colorArr[i3 + 1] = c.g; colorArr[i3 + 2] = c.b;
+  }
+  geometry.attributes.color.needsUpdate = true;
+}
+
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+applyColors();
+
+const sprite = (() => {
+  const size = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+  g.addColorStop(0, 'rgba(255,255,255,0.86)');
+  g.addColorStop(0.24, 'rgba(240,171,252,0.48)');
+  g.addColorStop(0.58, 'rgba(168,85,247,0.15)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+
+/* 粒子大小适中，透明度略升让张开态更明显，但不过曝 */
+const material = new THREE.PointsMaterial({
+  size: 0.092,
+  map: sprite,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  sizeAttenuation: true
+});
+
+const points = new THREE.Points(geometry, material);
+points.rotation.x = -0.35;
+points.rotation.y = 0.25;
+points.rotation.z = 0.1;
+scene.add(points);
+
+const STATE = { FIST: 'fist', OPEN: 'open', POINT: 'point', OK: 'ok', VIEW: 'view' };
+let currentState = STATE.FIST;
+let mix = 0, targetMix = 0;
+let fingerWorld = new THREE.Vector3();
+let fingerActive = false;
+let lastHandTime = performance.now();
+const easing = 0.06;
+const baseRotX = -0.35, baseRotY = 0.25, baseRotZ = 0.1;
+let targetRotX = baseRotX, targetRotY = baseRotY, targetRotZ = baseRotZ;
+let handNx = 0, handNy = 0;
+
+const PANEL_DATA = {
+  [STATE.FIST]: { title: '木星 · 星环', tag: '立体条纹木星 + 倾斜星环', body: '<p>粒子聚合为带纬向条纹的立体木星，外围环绕倾斜星环。</p>', stat: '握拳' },
+  [STATE.OPEN]: { title: '全屏散逸', tag: '手掌张开 · 粒子上下左右扭动', body: '<p>粒子铺满全屏，随手掌上下左右移动扭动。</p>', stat: '张开' },
+  [STATE.POINT]: { title: '细节解读', tag: '指尖转动星球', body: '<p>星球原地随指尖上下左右立体转动，位置坐标不变。</p>', stat: '牵引' },
+  [STATE.OK]: { title: '配色切换', tag: 'OK 手势只改变颜色', body: '<p>切换粒子配色，形态、位置、亮度、数量不变。</p>', stat: '换色' },
+  [STATE.VIEW]: { title: '观赏模式', tag: '未授权摄像头 · 静态星云', body: '<p>授权摄像头后可体验全部手势交互。</p>', stat: '观赏' }
+};
+
+function updatePanel(state) {
+  const d = PANEL_DATA[state] || PANEL_DATA[STATE.FIST];
+  document.getElementById('panelTitle').textContent = d.title;
+  document.getElementById('panelTag').textContent = d.tag;
+  document.getElementById('panelBody').innerHTML = d.body;
+  document.getElementById('statMode').textContent = d.stat;
+}
+updatePanel(STATE.FIST);
+
+const HOTSPOTS = {
+  A: { title: 'A · 中心核', text: '加色混合渲染原理：粒子重叠自然增亮。' },
+  B: { title: 'B · 球体条纹', text: '木星纬向条纹，按 y 轴纬度形成明暗层带。' },
+  C: { title: 'C · 分散尘', text: '张开后铺满全屏，随手掌扭动。' },
+  D: { title: 'D · 配色', text: 'OK 手势切换配色。' }
+};
+const hotspotEls = { A: document.getElementById('hsA'), B: document.getElementById('hsB'), C: document.getElementById('hsC'), D: document.getElementById('hsD') };
+
+function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-CN'; u.rate = 0.95;
+  window.speechSynthesis.speak(u);
+}
+
+Object.values(hotspotEls).forEach(el => {
+  let pressTimer = null, longPressed = false;
+  el.addEventListener('pointerdown', () => {
+    longPressed = false;
+    pressTimer = setTimeout(() => {
+      longPressed = true;
+      const key = el.dataset.key;
+      speak(HOTSPOTS[key].title + '。' + HOTSPOTS[key].text);
+    }, 550);
+  });
+  el.addEventListener('pointerup', () => {
+    clearTimeout(pressTimer);
+    if (!longPressed) {
+      const key = el.dataset.key;
+      cardTitle.textContent = HOTSPOTS[key].title;
+      cardText.textContent = HOTSPOTS[key].text;
+      cardEl.classList.add('show');
+    }
+  });
+  el.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+  el.addEventListener('pointercancel', () => clearTimeout(pressTimer));
+});
+document.getElementById('cardClose').onclick = () => cardEl.classList.remove('show');
+
+function hideHotspots() {
+  Object.values(hotspotEls).forEach(el => el.classList.remove('show'));
+  cardEl.classList.remove('show');
+}
+
+let gestureBuffer = [];
+const TIPS = [8, 12, 16, 20];
+const PIPS = [6, 10, 14, 18];
+
+function isFingerExtended(lm, tipIdx, pipIdx) {
+  const w = lm[0], t = lm[tipIdx], p = lm[pipIdx];
+  return Math.hypot(t.x - w.x, t.y - w.y) > Math.hypot(p.x - w.x, p.y - w.y) * 1.15;
+}
+
+function isOkGesture(lm) {
+  const d = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+  return d < 0.055 && isFingerExtended(lm, 12, 10) && isFingerExtended(lm, 16, 14) && isFingerExtended(lm, 20, 18);
+}
+
+function classifyGesture(lm) {
+  if (isOkGesture(lm)) return STATE.OK;
+  let extended = 0;
+  for (let i = 0; i < 4; i++) if (isFingerExtended(lm, TIPS[i], PIPS[i])) extended++;
+  if (extended === 0) return STATE.FIST;
+  if (extended >= 4) return STATE.OPEN;
+  if (extended === 1) return STATE.POINT;
+  return null;
+}
+
+function drawLandmarks(lm) {
+  lctx.clearRect(0, 0, 200, 200);
+  if (!lm) return;
+  const pts = lm.map(p => ({ x: (1 - p.x) * 200, y: p.y * 200 }));
+  const conns = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  lctx.strokeStyle = '#4ade80'; lctx.lineWidth = 2;
+  conns.forEach(([a,b]) => { lctx.beginPath(); lctx.moveTo(pts[a].x, pts[a].y); lctx.lineTo(pts[b].x, pts[b].y); lctx.stroke(); });
+  lctx.fillStyle = '#f0abfc';
+  pts.forEach(p => { lctx.beginPath(); lctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); lctx.fill(); });
+}
+
+function applyGesture(state) {
+  if (!state || state === currentState) return;
+  if (state === STATE.OK) {
+    colorIndex = (colorIndex + 1) % COLOR_SETS.length;
+    applyColors();
+    updatePanel(STATE.OK);
+    lastHandTime = performance.now();
+    return;
+  }
+  currentState = state;
+  lastHandTime = performance.now();
+  if (state === STATE.FIST) { targetMix = 0; fingerActive = false; hideHotspots(); }
+  else if (state === STATE.OPEN) { targetMix = 1; fingerActive = false; hideHotspots(); }
+  else if (state === STATE.POINT) { targetMix = 0; fingerActive = true; }
+  updatePanel(state);
+  resetBtn.classList.remove('show');
+}
+
+function showHotspotsAt(wx, wy) {
+  const v = new THREE.Vector3(wx, wy, 0).project(camera);
+  const sx = (v.x * 0.5 + 0.5) * innerWidth;
+  const sy = (-v.y * 0.5 + 0.5) * innerHeight;
+  const offsets = { A: { x: 0, y: -70 }, B: { x: -95, y: -15 }, C: { x: 0, y: 70 }, D: { x: 95, y: -15 } };
+  Object.entries(hotspotEls).forEach(([key, el]) => {
+    const o = offsets[key];
+    el.style.left = (sx + o.x) + 'px';
+    el.style.top = (sy + o.y) + 'px';
+    el.classList.add('show');
+  });
+}
+
+function onHandResults(results) {
+  const lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
+  drawLandmarks(lm);
+  if (!lm) {
+    if (performance.now() - lastHandTime > 3000) {
+      currentState = STATE.FIST; targetMix = 0; fingerActive = false;
+      hideHotspots(); targetRotX = baseRotX; targetRotY = baseRotY; targetRotZ = baseRotZ;
+      updatePanel(STATE.FIST); guideEl.classList.remove('hide'); resetBtn.classList.add('show');
+    }
+    return;
+  }
+  lastHandTime = performance.now();
+  guideEl.classList.add('hide');
+  const g = classifyGesture(lm);
+  if (g) {
+    gestureBuffer.push(g);
+    if (gestureBuffer.length > 3) gestureBuffer.shift();
+    if (gestureBuffer.length === 3 && gestureBuffer[0] === gestureBuffer[1] && gestureBuffer[1] === gestureBuffer[2]) {
+      applyGesture(g); gestureBuffer = [];
+    }
+  }
+  const tip = lm[8];
+  const mx = 1 - tip.x, my = tip.y;
+  handNx = mx - 0.5; handNy = my - 0.5;
+  targetRotY = baseRotY + handNx * 2.6;
+  targetRotX = baseRotX + handNy * 1.8;
+  targetRotZ = baseRotZ + handNx * 0.8;
+  if (currentState === STATE.POINT) {
+    const worldX = handNx * 7.5, worldY = -handNy * 5.2;
+    fingerWorld.set(worldX, worldY, 0);
+    fingerActive = true;
+    showHotspotsAt(worldX, worldY);
+  }
+}
+
+function enterViewMode() {
+  currentState = STATE.VIEW; targetMix = 1; updatePanel(STATE.VIEW);
+  statusEl.textContent = '观赏模式 · 静态星云（未授权摄像头或加载失败）';
+  pipEl.classList.add('hidden'); guideEl.classList.add('hide');
+}
+
+async function initHands() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
+    videoEl.srcObject = stream; await videoEl.play();
+    pipEl.classList.remove('hidden');
+    statusEl.textContent = '正在加载手势模型…';
+    const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js');
+    const HandsCtor = mod.Hands || window.Hands;
+    if (!HandsCtor) throw new Error('MediaPipe Hands 加载失败');
+    const hands = new HandsCtor({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+    hands.onResults(onHandResults);
+    statusEl.textContent = '握拳聚合 · 张开散逸扭动 · 单指转动 · OK换色';
+    const pump = async () => {
+      if (videoEl.readyState >= 2) { try { await hands.send({ image: videoEl }); } catch (e) {} }
+      requestAnimationFrame(pump);
+    };
+    pump();
+  } catch (err) {
+    console.warn('手势或摄像头不可用：', err);
+    enterViewMode();
+  }
+}
+
+const clock = new THREE.Clock();
+let fpsTimer = 0, fpsCount = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  fpsTimer += dt; fpsCount++;
+  if (fpsTimer >= 0.5) {
+    statFps.textContent = Math.round(fpsCount / fpsTimer);
+    fpsTimer = 0; fpsCount = 0;
+  }
+  mix += (targetMix - mix) * easing * (dt * 60);
+  mix = Math.min(1, Math.max(0, mix));
+  points.rotation.x += (targetRotX - points.rotation.x) * 0.12;
+  points.rotation.y += (targetRotY - points.rotation.y) * 0.12;
+  points.rotation.z += (targetRotZ - points.rotation.z) * 0.12;
+
+  const posAttr = geometry.attributes.position;
+  const posArr = posAttr.array;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const i3 = i * 3;
+    let tx = ringTargets[i3] * (1 - mix) + dustTargets[i3] * mix;
+    let ty = ringTargets[i3 + 1] * (1 - mix) + dustTargets[i3 + 1] * mix;
+    let tz = ringTargets[i3 + 2] * (1 - mix) + dustTargets[i3 + 2] * mix;
+
+    tx += Math.sin(t * 0.6 + i * 0.01) * 0.018;
+    ty += Math.cos(t * 0.5 + i * 0.013) * 0.018;
+
+    if (mix > 0.01) {
+      tx += Math.sin(t * 0.9 + handNx * 4 + i * 0.012) * 0.22 * mix;
+      ty += Math.cos(t * 0.8 + handNy * 4 + i * 0.015) * 0.22 * mix;
+    }
+
+    if (fingerActive) {
+      const dx = fingerWorld.x - tx, dy = fingerWorld.y - ty, dz = fingerWorld.z - tz;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 1.6) {
+        const pull = (1 - d / 1.6) * 0.35;
+        tx += dx * pull; ty += dy * pull; tz += dz * pull;
+      }
+    }
+    posArr[i3] += (tx - posArr[i3]) * 0.18;
+    posArr[i3 + 1] += (ty - posArr[i3 + 1]) * 0.18;
+    posArr[i3 + 2] += (tz - posArr[i3 + 2]) * 0.18;
+  }
+  posAttr.needsUpdate = true;
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+statusEl.textContent = '正在启动摄像头…';
+setTimeout(() => {
+  if (statusEl.textContent.includes('正在启动摄像头')) {
+    enterViewMode();
+  }
+}, 8000);
+
+animate();
+initHands();
+
+resetBtn.onclick = () => {
+  currentState = STATE.FIST;
+  targetMix = 0;
+  fingerActive = false;
+  hideHotspots();
+  targetRotX = baseRotX;
+  targetRotY = baseRotY;
+  targetRotZ = baseRotZ;
+  updatePanel(STATE.FIST);
+  resetBtn.classList.remove('show');
+  guideEl.classList.remove('hide');
+};
+</script>
+</body>
+</html>
